@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<!--
+  ImageDiff (图片对比工具)
+  A fully client-side, privacy-friendly image comparison tool.
+  Synchronized zoom/pan, resolution normalization, light/dark/system themes, 中文 / English.
+
+  Copyright (c) 2026 Daoze
+  Released under the MIT License. See the LICENSE file for details.
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图片对比工具</title>
+<style>
+  :root{
+    --accent:#5b9dff;        /* 原图 */
+    --accent-2:#f6a23c;      /* 对比 */
+    --radius:14px;
+    /* ===== 暗色（默认）===== */
+    --bg-0:#0a0c10;
+    --bg-1:#0f1217;
+    --surface:rgba(255,255,255,.045);
+    --surface-2:rgba(255,255,255,.08);
+    --border:rgba(255,255,255,.09);
+    --border-strong:rgba(255,255,255,.16);
+    --text:#e8ebf2;
+    --muted:#98a2b3;
+    --shadow:0 10px 40px rgba(0,0,0,.45);
+    --header-bg:rgba(12,15,20,.55);
+    --checker-a:#15181e;
+    --checker-b:#11141a;
+    --float-bg:rgba(8,10,14,.6);
+    --primary-text:#dbe8ff;
+    --primary-alt-text:#ffe7c6;
+    --badge-blue-bg:rgba(91,157,255,.20);
+    --badge-orange-bg:rgba(246,162,60,.20);
+    --badge-text:#fff;
+  }
+  /* ===== 亮色变量（显式选择 light，或 system + 系统为亮色）===== */
+  :root[data-theme="light"]{
+    --bg-0:#e7ebf1;
+    --bg-1:#f6f8fb;
+    --surface:rgba(15,23,42,.045);
+    --surface-2:rgba(15,23,42,.08);
+    --border:rgba(15,23,42,.12);
+    --border-strong:rgba(15,23,42,.22);
+    --text:#161a22;
+    --muted:#586072;
+    --shadow:0 10px 30px rgba(15,23,42,.12);
+    --header-bg:rgba(255,255,255,.7);
+    --checker-a:#dde2e9;
+    --checker-b:#eaeef3;
+    --float-bg:rgba(255,255,255,.82);
+    --primary-text:#14529e;
+    --primary-alt-text:#94560a;
+    --badge-blue-bg:rgba(43,108,224,.92);
+    --badge-orange-bg:rgba(206,118,8,.95);
+    --badge-text:#fff;
+  }
+  @media (prefers-color-scheme: light){
+    :root[data-theme="system"]{
+      --bg-0:#e7ebf1;
+      --bg-1:#f6f8fb;
+      --surface:rgba(15,23,42,.045);
+      --surface-2:rgba(15,23,42,.08);
+      --border:rgba(15,23,42,.12);
+      --border-strong:rgba(15,23,42,.22);
+      --text:#161a22;
+      --muted:#586072;
+      --shadow:0 10px 30px rgba(15,23,42,.12);
+      --header-bg:rgba(255,255,255,.7);
+      --checker-a:#dde2e9;
+      --checker-b:#eaeef3;
+      --float-bg:rgba(255,255,255,.82);
+      --primary-text:#14529e;
+      --primary-alt-text:#94560a;
+      --badge-blue-bg:rgba(43,108,224,.92);
+      --badge-orange-bg:rgba(206,118,8,.95);
+      --badge-text:#fff;
+    }
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(1200px 700px at 15% -10%, rgba(91,157,255,.10), transparent 60%),
+      radial-gradient(1000px 700px at 100% 110%, rgba(246,162,60,.08), transparent 55%),
+      linear-gradient(180deg,var(--bg-1),var(--bg-0));
+    height:100vh;display:flex;flex-direction:column;overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- 顶部工具栏 ---------- */
+  header{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:12px 18px;
+    background:var(--header-bg);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    border-bottom:1px solid var(--border);
+    z-index:5;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:15.5px;letter-spacing:.2px;white-space:nowrap}
+  .brand .dot{width:9px;height:9px;border-radius:50%;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    box-shadow:0 0 14px rgba(91,157,255,.7)}
+  .spacer{flex:1 1 auto}
+
+  .group{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .divider-v{width:1px;height:24px;background:var(--border);margin:0 3px}
+
+  button.btn{
+    display:inline-flex;align-items:center;gap:7px;
+    height:34px;padding:0 13px;
+    color:var(--text);font-size:13px;font-weight:550;
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:10px;cursor:pointer;white-space:nowrap;
+    transition:background .15s,border-color .15s,transform .05s,box-shadow .15s;
+  }
+  button.btn:hover{background:var(--surface-2);border-color:var(--border-strong)}
+  button.btn:active{transform:translateY(1px)}
+  button.btn.icon{padding:0;width:34px;justify-content:center}
+  button.btn.primary{
+    background:linear-gradient(135deg,rgba(91,157,255,.22),rgba(91,157,255,.10));
+    border-color:rgba(91,157,255,.45);color:var(--primary-text);
+  }
+  button.btn.primary.alt{
+    background:linear-gradient(135deg,rgba(246,162,60,.22),rgba(246,162,60,.10));
+    border-color:rgba(246,162,60,.45);color:var(--primary-alt-text);
+  }
+  button.btn.active{background:rgba(91,157,255,.20);border-color:rgba(91,157,255,.5);color:var(--primary-text)}
+
+  /* 模式 / 语言 分段切换控件 */
+  .seg{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:10px;
+    background:var(--surface);border:1px solid var(--border)}
+  .seg button{
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;
+    height:28px;min-width:30px;padding:0 9px;border:0;border-radius:7px;cursor:pointer;
+    background:transparent;color:var(--muted);font-size:12.5px;font-weight:600;font-family:inherit;
+    transition:background .15s,color .15s;
+  }
+  .seg button:hover{color:var(--text)}
+  .seg button.active{background:var(--surface-2);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.18)}
+  .seg button svg{width:15px;height:15px;display:block}
+  button.btn svg{width:16px;height:16px;display:block}
+  .zoom-readout{
+    min-width:58px;height:34px;display:inline-flex;align-items:center;justify-content:center;
+    padding:0 8px;font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;
+    color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;
+    cursor:default;user-select:none;
+  }
+
+  /* ---------- 对比区 ---------- */
+  main{flex:1 1 auto;display:flex;min-height:0;padding:14px;gap:3px}
+  .panel{
+    position:relative;flex:1 1 0;min-width:0;
+    border:1px solid var(--border);border-radius:var(--radius);
+    overflow:hidden;background:
+      linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,0)),
+      repeating-conic-gradient(var(--checker-a) 0% 25%, var(--checker-b) 0% 50%) 50%/22px 22px;
+    box-shadow:var(--shadow);
+  }
+  .panel.left{border-top-right-radius:4px;border-bottom-right-radius:4px}
+  .panel.right{border-top-left-radius:4px;border-bottom-left-radius:4px}
+
+  .viewport{position:absolute;inset:0;overflow:hidden;cursor:default;touch-action:none}
+  .viewport.grab{cursor:grab}
+  .viewport.grabbing{cursor:grabbing}
+  .viewport img{
+    position:absolute;top:0;left:0;
+    transform-origin:0 0;object-fit:contain;
+    user-select:none;-webkit-user-drag:none;pointer-events:none;
+    image-rendering:auto;display:none;
+  }
+  .viewport img.loaded{display:block}
+  .viewport.smooth img{transition:transform .22s cubic-bezier(.22,.61,.36,1)}
+
+  /* 角落标注 */
+  .badge{
+    position:absolute;top:12px;z-index:3;
+    display:inline-flex;align-items:center;gap:7px;
+    padding:7px 14px;border-radius:999px;
+    font-size:13px;font-weight:700;letter-spacing:1px;
+    color:var(--badge-text);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    box-shadow:0 6px 20px rgba(0,0,0,.4);pointer-events:none;user-select:none;
+  }
+  .badge .dot{width:8px;height:8px;border-radius:50%}
+  .panel.left  .badge{left:12px;background:var(--badge-blue-bg);border:1px solid rgba(91,157,255,.55)}
+  .panel.left  .badge .dot{background:var(--accent);box-shadow:0 0 10px var(--accent)}
+  .panel.right .badge{right:12px;background:var(--badge-orange-bg);border:1px solid rgba(246,162,60,.55)}
+  .panel.right .badge .dot{background:var(--accent-2);box-shadow:0 0 10px var(--accent-2)}
+
+  /* 信息条（分辨率） */
+  .meta{
+    position:absolute;bottom:10px;z-index:3;
+    padding:5px 11px;border-radius:8px;font-size:11.5px;font-weight:500;
+    color:var(--muted);background:var(--float-bg);
+    border:1px solid var(--border);backdrop-filter:blur(8px);
+    pointer-events:none;user-select:none;font-variant-numeric:tabular-nums;
+    opacity:0;transition:opacity .2s;
+  }
+  .panel.left .meta{left:12px}
+  .panel.right .meta{right:12px}
+  .panel.has-img .meta{opacity:1}
+
+  /* 更换按钮（悬停出现） */
+  .swap-img{
+    position:absolute;top:12px;z-index:4;opacity:0;transform:translateY(-4px);
+    transition:opacity .18s,transform .18s;
+  }
+  .panel.left  .swap-img{right:12px}
+  .panel.right .swap-img{left:12px}
+  .panel.has-img:hover .swap-img{opacity:1;transform:translateY(0)}
+
+  /* 空状态 */
+  .empty{
+    position:absolute;inset:0;z-index:2;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    text-align:center;padding:24px;cursor:pointer;
+    transition:background .18s;
+  }
+  .empty:hover{background:var(--surface)}
+  .panel.has-img .empty{display:none}
+  .empty.dragover{background:rgba(91,157,255,.12);box-shadow:inset 0 0 0 2px rgba(91,157,255,.55)}
+  .empty .ic{
+    width:62px;height:62px;border-radius:18px;display:flex;align-items:center;justify-content:center;
+    background:var(--surface);border:1px solid var(--border);color:var(--muted);
+  }
+  .empty .ic svg{width:30px;height:30px}
+  .empty h3{font-size:15px;font-weight:650;color:var(--text)}
+  .empty p{font-size:12.5px;color:var(--muted);max-width:240px;line-height:1.5}
+  .empty .pick{
+    margin-top:2px;height:36px;padding:0 18px;border-radius:10px;font-size:13px;font-weight:600;
+    border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);
+  }
+
+  /* 同步十字准星 */
+  .crosshair{position:absolute;inset:0;z-index:3;pointer-events:none;display:none}
+  .panel.show-cross .crosshair.active{display:block}
+  .crosshair .vl,.crosshair .hl{position:absolute;background:rgba(91,157,255,.55);box-shadow:0 0 6px rgba(0,0,0,.6)}
+  .crosshair .vl{top:0;bottom:0;width:1px;transform:translateX(-.5px)}
+  .crosshair .hl{left:0;right:0;height:1px;transform:translateY(-.5px)}
+
+
+  footer{
+    text-align:center;padding:7px;font-size:11.5px;color:var(--muted);
+    border-top:1px solid var(--border);background:var(--header-bg);
+  }
+  footer kbd{
+    font-family:inherit;font-size:11px;padding:1px 6px;border-radius:5px;
+    background:var(--surface);border:1px solid var(--border);color:var(--text);margin:0 1px;
+  }
+  @media (max-width:760px){
+    .brand span.t{display:none}
+    .lbl{display:none}
+    button.btn{padding:0 9px}
+  }
+</style>
+<script>
+  /* 尽早应用主题/语言，避免刷新时闪烁 */
+  (function(){
+    var t='system', l='zh';
+    try{ t = localStorage.getItem('imgcmp.theme') || 'system'; }catch(e){}
+    try{ l = localStorage.getItem('imgcmp.lang')  || 'zh'; }catch(e){}
+    if(t!=='light' && t!=='dark' && t!=='system') t='system';
+    document.documentElement.setAttribute('data-theme', t);
+    document.documentElement.setAttribute('lang', l==='en' ? 'en' : 'zh-CN');
+  })();
+</script>
+</head>
+<body>
+
+<header>
+  <div class="brand"><span class="dot"></span><span class="t" data-i18n="brand">图片对比工具</span></div>
+
+  <div class="group">
+    <button class="btn primary" id="pick0">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15l-5-5L5 21"/><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6" fill="currentColor" stroke="none"/></svg>
+      <span class="lbl" data-i18n="pickOrig">选择原图</span>
+    </button>
+    <button class="btn primary alt" id="pick1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15l-5-5L5 21"/><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6" fill="currentColor" stroke="none"/></svg>
+      <span class="lbl" data-i18n="pickComp">选择对比图</span>
+    </button>
+    <button class="btn icon" id="swapBtn" data-i18n-title="swap" title="交换原图/对比图">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4l-4 4 4 4"/><path d="M3 8h13a4 4 0 0 1 4 4"/><path d="M17 20l4-4-4-4"/><path d="M21 16H8a4 4 0 0 1-4-4"/></svg>
+    </button>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="group">
+    <button class="btn icon" id="zoomOut" data-i18n-title="zoomOut" title="缩小 ( - )">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+    <div class="zoom-readout" id="zoomReadout">100%</div>
+    <button class="btn icon" id="zoomIn" data-i18n-title="zoomIn" title="放大 ( + )">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+    <div class="divider-v"></div>
+    <button class="btn" id="fitBtn" data-i18n-title="fitT" title="适应窗口 ( F )">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      <span class="lbl" data-i18n="fit">适应</span>
+    </button>
+    <button class="btn" id="oneToOne" data-i18n-title="actual" title="实际像素 ( 1 )"><span style="font-weight:700">1:1</span></button>
+    <button class="btn icon" id="crossBtn" data-i18n-title="cross" title="同步十字准星 ( C )">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.4"/></svg>
+    </button>
+    <button class="btn icon" id="resetBtn" data-i18n-title="reset" title="重置 ( R )">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+    </button>
+  </div>
+
+  <div class="divider-v"></div>
+
+  <div class="group">
+    <div class="seg" id="themeSeg">
+      <button type="button" data-theme-val="light" title="亮色">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19"/></svg>
+      </button>
+      <button type="button" data-theme-val="dark" title="暗色">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A8 8 0 1 1 11.2 3a6 6 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button type="button" data-theme-val="system" title="跟随系统">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      </button>
+    </div>
+    <div class="seg" id="langSeg">
+      <button type="button" data-lang-val="zh">中</button>
+      <button type="button" data-lang-val="en">EN</button>
+    </div>
+  </div>
+</header>
+
+<main id="stage">
+  <!-- 左：原图 -->
+  <section class="panel left" data-index="0">
+    <div class="viewport" data-vp="0">
+      <img alt="原图">
+      <div class="crosshair"><div class="vl"></div><div class="hl"></div></div>
+    </div>
+    <div class="badge"><span class="dot"></span><span data-i18n="origBadge">原图</span></div>
+    <div class="meta">—</div>
+    <button class="btn swap-img" data-swapimg="0">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M14 4l6 6-9.5 9.5L4 20l.5-6.5z"/></svg><span data-i18n="replace">更换</span>
+    </button>
+    <div class="empty" data-empty="0">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4m0 0L8 8m4-4l4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+      <h3 data-i18n="emptyOrig">选择「原图」</h3>
+      <p data-i18n="emptyHint">点击此处选择，或将图片拖拽到这里</p>
+      <button class="pick" data-i18n="browse">浏览文件</button>
+    </div>
+  </section>
+
+  <!-- 右：对比 -->
+  <section class="panel right" data-index="1">
+    <div class="viewport" data-vp="1">
+      <img alt="对比">
+      <div class="crosshair"><div class="vl"></div><div class="hl"></div></div>
+    </div>
+    <div class="badge"><span class="dot"></span><span data-i18n="compBadge">对比</span></div>
+    <div class="meta">—</div>
+    <button class="btn swap-img" data-swapimg="1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M14 4l6 6-9.5 9.5L4 20l.5-6.5z"/></svg><span data-i18n="replace">更换</span>
+    </button>
+    <div class="empty" data-empty="1">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4m0 0L8 8m4-4l4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+      <h3 data-i18n="emptyComp">选择「对比」</h3>
+      <p data-i18n="emptyHint">点击此处选择，或将图片拖拽到这里</p>
+      <button class="pick" data-i18n="browse">浏览文件</button>
+    </div>
+  </section>
+
+</main>
+
+<footer id="hint">
+  <kbd>滚轮</kbd> 缩放（以光标为中心）&nbsp;·&nbsp; <kbd>拖拽</kbd> 平移 &nbsp;·&nbsp; <kbd>F</kbd> 适应 &nbsp;·&nbsp; <kbd>1</kbd> 实际像素 &nbsp;·&nbsp; <kbd>R</kbd> 重置 &nbsp;·&nbsp; <kbd>C</kbd> 十字准星 &nbsp;·&nbsp; 两张图自动同步对比
+</footer>
+
+<input type="file" id="file0" accept="image/*" hidden>
+<input type="file" id="file1" accept="image/*" hidden>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- 主题 & 语言 ----------
+  const I18N = {
+    zh:{
+      title:'图片对比工具', brand:'图片对比工具',
+      pickOrig:'选择原图', pickComp:'选择对比图', swap:'交换原图 / 对比图',
+      zoomOut:'缩小 ( - )', zoomIn:'放大 ( + )',
+      fitT:'适应窗口 ( F )', fit:'适应',
+      actual:'实际像素 ( 1 )', cross:'同步十字准星 ( C )', reset:'重置 ( R )',
+      origBadge:'原图', compBadge:'对比',
+      emptyOrig:'选择「原图」', emptyComp:'选择「对比」',
+      emptyHint:'点击此处选择，或将图片拖拽到这里', browse:'浏览文件', replace:'更换',
+      loadErr:'无法加载该图片，请换一张试试。',
+      themeLight:'亮色', themeDark:'暗色', themeSystem:'跟随系统',
+      footer:'<kbd>滚轮</kbd> 缩放（以光标为中心）&nbsp;·&nbsp; <kbd>拖拽</kbd> 平移 &nbsp;·&nbsp; <kbd>F</kbd> 适应 &nbsp;·&nbsp; <kbd>1</kbd> 实际像素 &nbsp;·&nbsp; <kbd>R</kbd> 重置 &nbsp;·&nbsp; <kbd>C</kbd> 十字准星 &nbsp;·&nbsp; 两张图自动同步对比'
+    },
+    en:{
+      title:'Image Comparison', brand:'Image Comparison',
+      pickOrig:'Select original', pickComp:'Select compare', swap:'Swap original / compare',
+      zoomOut:'Zoom out ( - )', zoomIn:'Zoom in ( + )',
+      fitT:'Fit to window ( F )', fit:'Fit',
+      actual:'Actual pixels ( 1 )', cross:'Sync crosshair ( C )', reset:'Reset ( R )',
+      origBadge:'ORIGINAL', compBadge:'COMPARE',
+      emptyOrig:'Select "Original"', emptyComp:'Select "Compare"',
+      emptyHint:'Click to choose, or drag an image here', browse:'Browse files', replace:'Replace',
+      loadErr:'Failed to load this image. Please try another one.',
+      themeLight:'Light', themeDark:'Dark', themeSystem:'Follow system',
+      footer:'<kbd>Scroll</kbd> zoom (at cursor) &nbsp;·&nbsp; <kbd>Drag</kbd> pan &nbsp;·&nbsp; <kbd>F</kbd> fit &nbsp;·&nbsp; <kbd>1</kbd> actual pixels &nbsp;·&nbsp; <kbd>R</kbd> reset &nbsp;·&nbsp; <kbd>C</kbd> crosshair &nbsp;·&nbsp; two images auto-synced'
+    }
+  };
+  let curLang = 'zh';
+  let curTheme = 'system';
+
+  function applyTheme(theme){
+    if(theme!=='light' && theme!=='dark' && theme!=='system') theme='system';
+    curTheme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelectorAll('#themeSeg button').forEach(b=>{
+      b.classList.toggle('active', b.dataset.themeVal===theme);
+    });
+    try{ localStorage.setItem('imgcmp.theme', theme); }catch(e){}
+  }
+
+  function applyLang(lang){
+    if(lang!=='en') lang='zh';
+    curLang = lang;
+    const d = I18N[lang];
+    document.documentElement.setAttribute('lang', lang==='en' ? 'en' : 'zh-CN');
+    document.title = d.title;
+    document.querySelectorAll('[data-i18n]').forEach(el=>{
+      const k = el.getAttribute('data-i18n'); if(k in d) el.textContent = d[k];
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el=>{
+      const k = el.getAttribute('data-i18n-title'); if(k in d) el.title = d[k];
+    });
+    const f = document.getElementById('hint'); if(f) f.innerHTML = d.footer;
+    const tt = { light:d.themeLight, dark:d.themeDark, system:d.themeSystem };
+    document.querySelectorAll('#themeSeg button').forEach(b=>{ b.title = tt[b.dataset.themeVal] || ''; });
+    document.querySelectorAll('#langSeg button').forEach(b=>{
+      b.classList.toggle('active', b.dataset.langVal===lang);
+    });
+    try{ localStorage.setItem('imgcmp.lang', lang); }catch(e){}
+  }
+
+  document.getElementById('themeSeg').addEventListener('click', e=>{
+    const b = e.target.closest('button[data-theme-val]'); if(!b) return;
+    applyTheme(b.dataset.themeVal);
+  });
+  document.getElementById('langSeg').addEventListener('click', e=>{
+    const b = e.target.closest('button[data-lang-val]'); if(!b) return;
+    applyLang(b.dataset.langVal);
+  });
+  (function initPrefs(){
+    let t='system', l='zh';
+    try{ t = localStorage.getItem('imgcmp.theme') || 'system'; }catch(e){}
+    try{ l = localStorage.getItem('imgcmp.lang')  || 'zh'; }catch(e){}
+    applyTheme(t);
+    applyLang(l);
+  })();
+
+  // ---------- 状态 ----------
+  // 视图变换在两个面板间共享：scale + 平移(tx,ty)，单位为视口像素。
+  // 两张图的 <img> 盒子尺寸都被设为「参考尺寸」(refW×refH，取分辨率较大的一张)，
+  // 因此较小的图会被等比放大到与较大图相同的显示大小 —— 实现分辨率归一化。
+  const view = { s:1, tx:0, ty:0 };
+  const MAXS = 40;            // 最大放大倍数（相对参考像素）
+  let refW = 0, refH = 0;     // 参考显示盒子尺寸
+  let fitScale = 1;           // 适应窗口时的缩放
+  let minScale = 1;           // 最小缩放
+
+  const panels = [0,1].map(i=>{
+    const panel = document.querySelector('.panel[data-index="'+i+'"]');
+    return {
+      i,
+      panel,
+      viewport: panel.querySelector('.viewport'),
+      img:      panel.querySelector('img'),
+      meta:     panel.querySelector('.meta'),
+      cross:    panel.querySelector('.crosshair'),
+      empty:    panel.querySelector('.empty'),
+      input:    document.getElementById('file'+i),
+      loaded:false, natW:0, natH:0, url:null, name:''
+    };
+  });
+  const stage = document.getElementById('stage');
+
+  // ---------- 工具函数 ----------
+  const clamp = (v,a,b)=>Math.min(b,Math.max(a,v));
+  function vpSize(){ const r = panels[0].viewport.getBoundingClientRect(); return {w:r.width, h:r.height}; }
+  function anyLoaded(){ return panels.some(p=>p.loaded); }
+  function bothLoaded(){ return panels.every(p=>p.loaded); }
+
+  // ---------- 加载图片 ----------
+  function loadFile(index, file){
+    if(!file || !file.type.startsWith('image/')) return;
+    const p = panels[index];
+    if(p.url) URL.revokeObjectURL(p.url);
+    p.url = URL.createObjectURL(file);
+    p.name = file.name || '';
+    const probe = new Image();
+    probe.onload = ()=>{
+      p.natW = probe.naturalWidth;
+      p.natH = probe.naturalHeight;
+      p.img.src = p.url;
+      p.img.classList.add('loaded');
+      p.loaded = true;
+      p.panel.classList.add('has-img');
+      p.meta.textContent = p.natW + ' × ' + p.natH + ' px' + (p.name ? '  ·  ' + p.name : '');
+      recomputeReference();
+      fitView(false);
+      updateSyncUI();
+    };
+    probe.onerror = ()=>{ alert(I18N[curLang].loadErr); };
+    probe.src = p.url;
+  }
+
+  // 参考尺寸 = 已加载图片中分辨率较大的一张（按面积），保证两图等大显示
+  function recomputeReference(){
+    const loaded = panels.filter(p=>p.loaded);
+    if(!loaded.length){ refW = refH = 0; return; }
+    let ref = loaded[0];
+    for(const p of loaded){ if(p.natW*p.natH > ref.natW*ref.natH) ref = p; }
+    refW = ref.natW; refH = ref.natH;
+    // 两张图盒子都设为参考尺寸 → 较小的被放大到等大
+    for(const p of panels){
+      p.img.style.width  = refW + 'px';
+      p.img.style.height = refH + 'px';
+    }
+  }
+
+  // ---------- 视图变换 ----------
+  function computeFit(){
+    const {w,h} = vpSize();
+    if(!refW || !refH || !w || !h){ fitScale = 1; }
+    else fitScale = Math.min(w/refW, h/refH);
+    minScale = Math.min(fitScale, 1);   // 允许缩小到「适应」或 100%（取更小者）
+  }
+
+  function fitView(smooth){
+    computeFit();
+    const {w,h} = vpSize();
+    view.s = fitScale;
+    view.tx = (w - refW*view.s)/2;
+    view.ty = (h - refH*view.s)/2;
+    render(smooth);
+  }
+
+  function clampTranslate(){
+    const {w,h} = vpSize();
+    const sw = refW*view.s, sh = refH*view.s;
+    if(sw <= w) view.tx = (w - sw)/2; else view.tx = clamp(view.tx, w - sw, 0);
+    if(sh <= h) view.ty = (h - sh)/2; else view.ty = clamp(view.ty, h - sh, 0);
+  }
+
+  function render(smooth){
+    if(smooth){
+      panels.forEach(p=>p.viewport.classList.add('smooth'));
+      clearTimeout(render._t);
+      render._t = setTimeout(()=>panels.forEach(p=>p.viewport.classList.remove('smooth')), 240);
+    }
+    clampTranslate();
+    const t = 'translate('+view.tx.toFixed(2)+'px,'+view.ty.toFixed(2)+'px) scale('+view.s+')';
+    panels.forEach(p=>{ p.img.style.transform = t; });
+    document.getElementById('zoomReadout').textContent = Math.round(view.s*100) + '%';
+    // 大倍率下用像素化渲染，方便看清单像素
+    const rendering = view.s >= 3 ? 'pixelated' : 'auto';
+    panels.forEach(p=>{ p.img.style.imageRendering = rendering; });
+  }
+
+  // 以(px,py)视口坐标为中心缩放
+  function zoomAt(px, py, factor, smooth){
+    if(!anyLoaded()) return;
+    const newS = clamp(view.s*factor, minScale, MAXS);
+    const r = newS/view.s;
+    view.tx = px - (px - view.tx)*r;
+    view.ty = py - (py - view.ty)*r;
+    view.s = newS;
+    render(smooth);
+  }
+  function zoomCenter(factor){ const {w,h}=vpSize(); zoomAt(w/2, h/2, factor, true); }
+  function oneToOne(){
+    if(!anyLoaded()) return;
+    const {w,h}=vpSize();
+    const r = 1/view.s;
+    view.tx = w/2 - (w/2 - view.tx)*r;
+    view.ty = h/2 - (h/2 - view.ty)*r;
+    view.s = 1;
+    render(true);
+  }
+
+  // ---------- 交互：缩放（滚轮 / 触控板捏合）----------
+  panels.forEach(p=>{
+    p.viewport.addEventListener('wheel', e=>{
+      if(!anyLoaded()) return;
+      e.preventDefault();
+      const rect = p.viewport.getBoundingClientRect();
+      const px = e.clientX - rect.left, py = e.clientY - rect.top;
+      let dy = e.deltaY;
+      if(e.deltaMode === 1) dy *= 16;                 // 行模式（部分 Firefox 鼠标）
+      else if(e.deltaMode === 2) dy *= rect.height;   // 页模式
+      // 触控板捏合(ctrlKey)更细腻；普通滚轮固定档位
+      const base = e.ctrlKey ? 0.012 : 0.0022;
+      const factor = Math.exp(-clamp(dy,-240,240) * base);
+      zoomAt(px, py, factor, false);
+    }, {passive:false});
+  });
+
+  // ---------- 交互：拖拽平移 ----------
+  let drag = null;
+  panels.forEach(p=>{
+    p.viewport.addEventListener('pointerdown', e=>{
+      if(!anyLoaded()) return;
+      if(e.target.closest('button')) return;          // 不在按钮上才平移
+      if(e.target.closest('.empty')) return;
+      p.viewport.setPointerCapture(e.pointerId);
+      drag = { id:e.pointerId, x:e.clientX, y:e.clientY };
+      p.viewport.classList.add('grabbing');
+    });
+    p.viewport.addEventListener('pointermove', e=>{
+      // 同步十字准星
+      if(p.panel.classList.contains('show-cross')) updateCross(p, e);
+      if(!drag || e.pointerId!==drag.id) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag.x = e.clientX; drag.y = e.clientY;
+      view.tx += dx; view.ty += dy;
+      render(false);
+    });
+    const endDrag = e=>{
+      if(drag && e.pointerId===drag.id){ drag=null; }
+      p.viewport.classList.remove('grabbing');
+    };
+    p.viewport.addEventListener('pointerup', endDrag);
+    p.viewport.addEventListener('pointercancel', endDrag);
+    p.viewport.addEventListener('pointerleave', ()=>{ panels.forEach(q=>q.cross.classList.remove('active')); });
+    p.viewport.addEventListener('pointerenter', ()=>{ if(anyLoaded()) p.viewport.classList.add('grab'); });
+  });
+
+  // 同步十字准星：把光标在一个视口的坐标镜像到两个视口（两视口同尺寸同变换 → 同位置即同像素）
+  function updateCross(p, e){
+    const rect = p.viewport.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    panels.forEach(q=>{
+      q.cross.classList.add('active');
+      q.cross.querySelector('.vl').style.left = x+'px';
+      q.cross.querySelector('.hl').style.top  = y+'px';
+    });
+  }
+
+  // ---------- 文件选择 / 拖放 ----------
+  panels.forEach(p=>{
+    p.input.addEventListener('change', e=>{ if(e.target.files[0]) loadFile(p.i, e.target.files[0]); e.target.value=''; });
+    p.empty.addEventListener('click', ()=>p.input.click());
+    // 拖放
+    const vp = p.panel;
+    ['dragenter','dragover'].forEach(ev=>vp.addEventListener(ev, e=>{
+      e.preventDefault(); p.empty.classList.add('dragover');
+    }));
+    ['dragleave','drop'].forEach(ev=>vp.addEventListener(ev, e=>{
+      e.preventDefault(); if(ev==='dragleave' && vp.contains(e.relatedTarget)) return; p.empty.classList.remove('dragover');
+    }));
+    vp.addEventListener('drop', e=>{
+      const f = e.dataTransfer.files[0]; if(f) loadFile(p.i, f);
+    });
+  });
+  document.getElementById('pick0').onclick = ()=>panels[0].input.click();
+  document.getElementById('pick1').onclick = ()=>panels[1].input.click();
+  document.querySelectorAll('[data-swapimg]').forEach(b=>{
+    b.onclick = ()=>panels[+b.dataset.swapimg].input.click();
+  });
+
+  // 交换两张图
+  document.getElementById('swapBtn').onclick = ()=>{
+    const a = panels[0], b = panels[1];
+    [a.loaded,b.loaded]=[b.loaded,a.loaded];
+    [a.natW,b.natW]=[b.natW,a.natW];
+    [a.natH,b.natH]=[b.natH,a.natH];
+    [a.url,b.url]=[b.url,a.url];
+    [a.name,b.name]=[b.name,a.name];
+    [0,1].forEach(i=>{
+      const p=panels[i];
+      if(p.loaded){
+        p.img.src=p.url; p.img.classList.add('loaded'); p.panel.classList.add('has-img');
+        p.meta.textContent = p.natW+' × '+p.natH+' px'+(p.name?'  ·  '+p.name:'');
+      }else{
+        p.img.removeAttribute('src'); p.img.classList.remove('loaded'); p.panel.classList.remove('has-img');
+        p.meta.textContent='—';
+      }
+    });
+    recomputeReference(); fitView(true); updateSyncUI();
+  };
+
+  // ---------- 工具栏按钮 ----------
+  document.getElementById('zoomIn').onclick  = ()=>zoomCenter(1.25);
+  document.getElementById('zoomOut').onclick = ()=>zoomCenter(1/1.25);
+  document.getElementById('fitBtn').onclick  = ()=>fitView(true);
+  document.getElementById('oneToOne').onclick= oneToOne;
+  document.getElementById('resetBtn').onclick= ()=>fitView(true);
+  const crossBtn = document.getElementById('crossBtn');
+  crossBtn.onclick = ()=>{
+    const on = !panels[0].panel.classList.contains('show-cross');
+    panels.forEach(p=>p.panel.classList.toggle('show-cross', on));
+    crossBtn.classList.toggle('active', on);
+    if(!on) panels.forEach(p=>p.cross.classList.remove('active'));
+  };
+
+  function updateSyncUI(){
+    stage.classList.toggle('both-loaded', bothLoaded());
+    panels.forEach(p=>p.viewport.classList.toggle('grab', anyLoaded()));
+  }
+
+  // ---------- 键盘快捷键 ----------
+  window.addEventListener('keydown', e=>{
+    if(e.target.tagName==='INPUT') return;
+    switch(e.key){
+      case 'f': case 'F': fitView(true); break;
+      case 'r': case 'R': fitView(true); break;
+      case '1': oneToOne(); break;
+      case '0': fitView(true); break;
+      case '+': case '=': zoomCenter(1.25); break;
+      case '-': case '_': zoomCenter(1/1.25); break;
+      case 'c': case 'C': crossBtn.click(); break;
+    }
+  });
+
+  // ---------- 窗口尺寸变化 ----------
+  const ro = new ResizeObserver(()=>{
+    if(!anyLoaded()) return;
+    const prevFit = fitScale;
+    computeFit();
+    if(Math.abs(view.s - prevFit) < 1e-6){ fitView(false); }   // 之前处于适应状态 → 保持适应
+    else { render(false); }
+  });
+  ro.observe(panels[0].viewport);
+
+})();
+</script>
+</body>
+</html>
